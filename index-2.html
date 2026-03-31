@@ -1,0 +1,931 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ConstructCost">
+<meta name="theme-color" content="#0693e3">
+<title>ConstructCost — 14 CSI Division Estimator</title>
+<script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"></script>
+<script>
+if(typeof React==='undefined'){
+  document.getElementById('root').innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0a0e1a;color:#0693e3;font-family:sans-serif;font-size:15px;text-align:center;padding:40px"><div><div style="font-size:28px;margin-bottom:16px">ConstructCost</div><div style="color:#6b7280;margin-bottom:8px">Loading failed in preview — this is normal.</div><div style="color:#6b7280;font-size:13px">The file works perfectly when deployed on Vercel or opened on a web server.<br>Proceed to the GitHub + Vercel deployment step to get your live URL.</div></div></div>';
+}
+</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0e1a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px}
+input,select,textarea{font-family:inherit}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:#111827}
+::-webkit-scrollbar-thumb{background:#2d3348;border-radius:3px}
+input:focus,textarea:focus{outline:1px solid #0693e3;outline-offset:1px;border-radius:3px}
+select:focus{outline:none}
+@media print{.np{display:none!important}body{background:#fff!important;color:#111!important}}
+</style>
+</head><body><div id="root"></div><script>
+const {useState,useEffect,useRef,useCallback}=React;
+const R=React.createElement;
+const uid=()=>Math.random().toString(36).slice(2,9);
+const C={bg:'#0a0e1a',surf:'#111827',s2:'#1c2235',s3:'#232d42',brd:'#1e2a40',
+  amber:'#0693e3',aBg:'rgba(6,147,227,0.12)',aBrd:'rgba(6,147,227,0.35)',
+  txt:'#e2e8f0',mut:'#6b7280',grn:'#22c55e',red:'#ef4444',blue:'#60a5fa',
+  purp:'#a78bfa',teal:'#2dd4bf',org:'#fb923c',cyan:'#22d3ee',
+  pink:'#f472b6',lime:'#a3e635',sky:'#38bdf8',rose:'#fb7185',emer:'#34d399',yel:'#facc15'};
+const fmt$=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
+const fN=(n,d=1)=>Number(n).toFixed(d);
+const I2=()=>({width:'100%',background:C.s2,border:`1px solid ${C.brd}`,borderRadius:7,color:C.txt,padding:'8px 11px',fontSize:13,outline:'none',boxSizing:'border-box'});
+const thS={background:C.s3,color:C.mut,fontSize:10,textTransform:'uppercase',letterSpacing:'0.07em',padding:'6px 8px',borderBottom:`1px solid ${C.brd}`,whiteSpace:'nowrap',fontWeight:500};
+const tdS={padding:'5px 8px',borderBottom:`1px solid ${C.brd}`,color:C.txt,fontSize:12};
+const inS={background:'transparent',border:'none',color:C.txt,width:'100%',fontSize:12,outline:'none'};
+
+// Universal storage — works in Claude sandbox and standalone
+async function sSet(k,v){
+  try{
+    if(window.storage&&window.storage.set){await window.storage.set(k,JSON.stringify(v));}
+    else{localStorage.setItem(k,JSON.stringify(v));}
+  }catch(e){}
+}
+async function sGet(k){
+  try{
+    if(window.storage&&window.storage.get){const r=await window.storage.get(k);return r?JSON.parse(r.value):null;}
+    else{const r=localStorage.getItem(k);return r?JSON.parse(r):null;}
+  }catch(e){return null;}
+}
+
+const DIVS={
+  d03:{num:'03',name:'Concrete',clr:C.amber,items:[
+    {csi:'03 10 00',desc:'Concrete Forming - Footings',unit:'SFCA',mat:2.50,lhr:0.15},
+    {csi:'03 10 00',desc:'Concrete Forming - Foundation Walls',unit:'SFCA',mat:3.75,lhr:0.20},
+    {csi:'03 10 00',desc:'Concrete Forming - Slab on Grade',unit:'SF',mat:0.85,lhr:0.05},
+    {csi:'03 20 00',desc:'Rebar - #4 Deformed Bar',unit:'LF',mat:0.58,lhr:0.018},
+    {csi:'03 20 00',desc:'Rebar - #5 Deformed Bar',unit:'LF',mat:0.89,lhr:0.022},
+    {csi:'03 20 00',desc:'WWF 6x6 W1.4xW1.4',unit:'SF',mat:0.35,lhr:0.008},
+    {csi:'03 30 00',desc:'Concrete 3000 PSI - Footings',unit:'CY',mat:185,lhr:1.20},
+    {csi:'03 30 00',desc:'Concrete 4000 PSI - Slab on Grade',unit:'CY',mat:195,lhr:1.00},
+    {csi:'03 30 00',desc:'Concrete 4000 PSI - Foundation Walls',unit:'CY',mat:195,lhr:1.80},
+    {csi:'03 35 00',desc:'Concrete Finish - Broom',unit:'SF',mat:0.15,lhr:0.015},
+    {csi:'03 35 00',desc:'Concrete Finish - Steel Trowel',unit:'SF',mat:0.20,lhr:0.022},
+    {csi:'03 39 00',desc:'Curing Compound (ASTM C309)',unit:'SF',mat:0.12,lhr:0.003},
+  ]},
+  d04:{num:'04',name:'Masonry',clr:C.org,items:[
+    {csi:'04 05 13',desc:'Masonry Mortar - Type S',unit:'CF',mat:18.50,lhr:0.80},
+    {csi:'04 05 19',desc:'Masonry Grout - Fine',unit:'CF',mat:22.00,lhr:0.50},
+    {csi:'04 05 23',desc:'Joint Reinforcement - Ladder Type',unit:'LF',mat:1.25,lhr:0.035},
+    {csi:'04 05 23',desc:'Vertical Rebar - #4 in CMU',unit:'LF',mat:0.58,lhr:0.020},
+    {csi:'04 20 00',desc:'CMU 8x8x16 Standard (ASTM C90)',unit:'EA',mat:2.85,lhr:0.090},
+    {csi:'04 20 00',desc:'CMU 8x8x16 Lightweight',unit:'EA',mat:3.25,lhr:0.090},
+    {csi:'04 20 00',desc:'CMU 12x8x16 Standard',unit:'EA',mat:4.50,lhr:0.110},
+    {csi:'04 21 00',desc:'Face Brick - Modular (ASTM C216)',unit:'EA',mat:0.85,lhr:0.025},
+    {csi:'04 27 00',desc:'Double Wythe Brick Wall',unit:'SF',mat:18.50,lhr:0.850},
+    {csi:'04 43 00',desc:'Stone - Limestone Veneer',unit:'SF',mat:24.00,lhr:0.650},
+  ]},
+  d05:{num:'05',name:'Metals',clr:C.sky,items:[
+    {csi:'05 12 00',desc:'Structural Steel - W8x31 Beam',unit:'LF',mat:48.00,lhr:0.90},
+    {csi:'05 12 00',desc:'Structural Steel - W12x53 Column',unit:'LF',mat:78.00,lhr:1.10},
+    {csi:'05 21 00',desc:'Steel Joists - K-Series 14K6',unit:'LF',mat:14.50,lhr:0.35},
+    {csi:'05 31 00',desc:'Steel Deck - 1-1/2" Type B 20 ga.',unit:'SF',mat:2.85,lhr:0.060},
+    {csi:'05 31 00',desc:'Steel Deck - 3" Type N Composite',unit:'SF',mat:4.25,lhr:0.075},
+    {csi:'05 40 00',desc:'Cold-formed Framing - 3-5/8" 20 ga.',unit:'LF',mat:1.45,lhr:0.065},
+    {csi:'05 40 00',desc:'Cold-formed Framing - 6" 20 ga.',unit:'LF',mat:1.85,lhr:0.070},
+    {csi:'05 51 00',desc:'Steel Stairs - Pan Type per Rise',unit:'EA',mat:125,lhr:2.50},
+    {csi:'05 52 00',desc:'Pipe Railing - 1-1/2" Galvanized',unit:'LF',mat:38.00,lhr:0.80},
+  ]},
+  d06:{num:'06',name:'Wood & Plastics',clr:C.lime,items:[
+    {csi:'06 10 00',desc:'Framing Lumber - 2x6 Stud',unit:'LF',mat:0.95,lhr:0.025},
+    {csi:'06 10 00',desc:'Framing Lumber - 2x10 Joist',unit:'LF',mat:1.65,lhr:0.030},
+    {csi:'06 10 00',desc:'Framing Lumber - 2x12 Ridge/Header',unit:'LF',mat:2.25,lhr:0.035},
+    {csi:'06 11 00',desc:'Engineered Lumber - LVL 1-3/4"x9-1/2"',unit:'LF',mat:8.50,lhr:0.060},
+    {csi:'06 11 00',desc:'I-Joist - 9-1/2" TJI 360',unit:'LF',mat:5.25,lhr:0.040},
+    {csi:'06 16 00',desc:'Sheathing - OSB 7/16" 4x8',unit:'SF',mat:0.72,lhr:0.018},
+    {csi:'06 16 00',desc:'Sheathing - 1/2" Plywood Structural',unit:'SF',mat:0.95,lhr:0.020},
+    {csi:'06 22 00',desc:'Finish Carpentry - Base 3-1/2" MDF',unit:'LF',mat:2.85,lhr:0.120},
+    {csi:'06 22 00',desc:'Finish Carpentry - Door Casing Set',unit:'EA',mat:28.00,lhr:1.00},
+    {csi:'06 41 00',desc:'Millwork - Base Cabinet 24"W',unit:'EA',mat:285,lhr:2.50},
+    {csi:'06 41 00',desc:'Millwork - Wall Cabinet 24"x30"',unit:'EA',mat:195,lhr:1.80},
+  ]},
+  d07:{num:'07',name:'Thermal & Moisture',clr:C.teal,items:[
+    {csi:'07 13 00',desc:'Sheet Waterproofing - 60 mil TPO',unit:'SF',mat:2.85,lhr:0.055},
+    {csi:'07 19 00',desc:'Water Repellent - Silicone Masonry',unit:'SF',mat:0.65,lhr:0.012},
+    {csi:'07 21 00',desc:'Batt Insulation - R-15 3-1/2" Wall',unit:'SF',mat:0.85,lhr:0.018},
+    {csi:'07 21 00',desc:'Batt Insulation - R-30 Attic',unit:'SF',mat:1.25,lhr:0.022},
+    {csi:'07 21 13',desc:'Board Insulation - 2" Rigid EPS',unit:'SF',mat:1.65,lhr:0.025},
+    {csi:'07 21 13',desc:'Board Insulation - 2" Rigid XPS',unit:'SF',mat:2.10,lhr:0.025},
+    {csi:'07 25 00',desc:'Air Barrier - Fluid-Applied',unit:'SF',mat:1.85,lhr:0.035},
+    {csi:'07 31 13',desc:'Roofing - Asphalt Shingles 30-yr',unit:'SQ',mat:185,lhr:4.50},
+    {csi:'07 51 13',desc:'Roofing - 60 mil TPO Membrane',unit:'SF',mat:3.85,lhr:0.080},
+    {csi:'07 52 16',desc:'Roofing - Modified Bitumen',unit:'SF',mat:3.25,lhr:0.065},
+    {csi:'07 62 00',desc:'Sheet Metal Flashing - 24 ga. Galv.',unit:'LF',mat:8.50,lhr:0.35},
+    {csi:'07 84 00',desc:'Firestopping - Through-Penetration',unit:'EA',mat:22.00,lhr:0.75},
+    {csi:'07 92 00',desc:'Sealants - Polyurethane 1/2" Joint',unit:'LF',mat:1.25,lhr:0.055},
+  ]},
+  d08:{num:'08',name:'Openings',clr:C.pink,items:[
+    {csi:'08 11 13',desc:"HM Door Frame - 3'x7' 16 ga.",unit:'EA',mat:185,lhr:2.50},
+    {csi:'08 11 13',desc:"HM Door Frame - 4'x7' Pair",unit:'EA',mat:285,lhr:3.50},
+    {csi:'08 14 16',desc:"Wood Door - Solid Core 3'x7'",unit:'EA',mat:245,lhr:1.80},
+    {csi:'08 14 16',desc:"Wood Door - Hollow Core 3'x7'",unit:'EA',mat:115,lhr:1.50},
+    {csi:'08 16 13',desc:"FRP Door - 3'x7' 20-min Rated",unit:'EA',mat:425,lhr:2.00},
+    {csi:'08 33 23',desc:"Overhead Coiling Door - 10'x10'",unit:'EA',mat:1850,lhr:8.00},
+    {csi:'08 33 23',desc:"Overhead Coiling Door - 12'x14'",unit:'EA',mat:2850,lhr:10.00},
+    {csi:'08 41 13',desc:'Aluminum Storefront - 1-3/4" Framing',unit:'SF',mat:38.00,lhr:0.85},
+    {csi:'08 51 13',desc:'Aluminum Window - Fixed Single Pane',unit:'SF',mat:28.00,lhr:0.60},
+    {csi:'08 51 13',desc:'Aluminum Window - Operable DGU',unit:'SF',mat:48.00,lhr:0.80},
+    {csi:'08 71 00',desc:'Door Hardware - Mortise Lockset',unit:'EA',mat:285,lhr:1.00},
+    {csi:'08 71 00',desc:'Door Hardware - Panic Exit Device',unit:'EA',mat:485,lhr:1.50},
+    {csi:'08 71 00',desc:'Door Closer - ADA Surface-mounted',unit:'EA',mat:185,lhr:1.00},
+    {csi:'08 80 00',desc:'Glazing - 1/4" Clear Tempered IG',unit:'SF',mat:18.00,lhr:0.35},
+  ]},
+  d09:{num:'09',name:'Finishes',clr:C.purp,items:[
+    {csi:'09 21 16',desc:'GWB - 5/8" Type X Single Layer',unit:'SF',mat:0.42,lhr:0.025},
+    {csi:'09 21 16',desc:'GWB - 5/8" Type X Double Layer',unit:'SF',mat:0.85,lhr:0.045},
+    {csi:'09 22 16',desc:'Metal Framing - 3-5/8" 20 ga. @ 16"',unit:'SF',mat:1.85,lhr:0.060},
+    {csi:'09 22 16',desc:'Metal Framing - 6" 20 ga. @ 16"',unit:'SF',mat:2.25,lhr:0.065},
+    {csi:'09 29 00',desc:'Drywall Finishing - Level 4',unit:'SF',mat:0.35,lhr:0.055},
+    {csi:'09 30 00',desc:'Tile - 12x12 Ceramic Floor',unit:'SF',mat:4.85,lhr:0.35},
+    {csi:'09 30 00',desc:'Tile - 12x24 Porcelain Floor',unit:'SF',mat:7.50,lhr:0.45},
+    {csi:'09 30 00',desc:'Tile - 4x12 Ceramic Wall',unit:'SF',mat:5.25,lhr:0.55},
+    {csi:'09 51 13',desc:'Acoustical Ceiling - 2x4 T-Bar',unit:'SF',mat:3.25,lhr:0.120},
+    {csi:'09 65 00',desc:'VCT Flooring - 12x12',unit:'SF',mat:2.85,lhr:0.075},
+    {csi:'09 65 00',desc:'LVT Flooring - 6"x48" Plank',unit:'SF',mat:4.50,lhr:0.085},
+    {csi:'09 68 00',desc:'Carpet - Level Loop Glue-down',unit:'SY',mat:28.00,lhr:0.80},
+    {csi:'09 68 00',desc:'Carpet - Broadloom w/ Pad',unit:'SY',mat:38.00,lhr:1.00},
+    {csi:'09 91 00',desc:'Painting - Interior Wall 2 coats',unit:'SF',mat:0.28,lhr:0.030},
+    {csi:'09 91 00',desc:'Painting - Exterior Masonry 2 coats',unit:'SF',mat:0.45,lhr:0.045},
+    {csi:'09 96 00',desc:'Epoxy Flooring - 1/8" Broadcast',unit:'SF',mat:6.50,lhr:0.120},
+  ]},
+  d21:{num:'21',name:'Fire Suppression',clr:C.rose,items:[
+    {csi:'21 05 29',desc:'Sprinkler Hanger - 1" Pipe',unit:'EA',mat:3.85,lhr:0.25},
+    {csi:'21 11 16',desc:'Steel Pipe - 1" Schedule 40',unit:'LF',mat:4.50,lhr:0.25},
+    {csi:'21 11 16',desc:'Steel Pipe - 1-1/2" Schedule 40',unit:'LF',mat:6.85,lhr:0.30},
+    {csi:'21 11 16',desc:'Steel Pipe - 2" Schedule 40',unit:'LF',mat:9.50,lhr:0.35},
+    {csi:'21 11 16',desc:'CPVC Pipe - 1" Light Hazard',unit:'LF',mat:3.25,lhr:0.20},
+    {csi:'21 13 13',desc:'Sprinkler Head - Pendant Wet-pipe',unit:'EA',mat:8.50,lhr:0.50},
+    {csi:'21 13 13',desc:'Sprinkler Head - Upright Wet-pipe',unit:'EA',mat:8.50,lhr:0.45},
+    {csi:'21 13 13',desc:'Sprinkler Head - Concealed Residential',unit:'EA',mat:22.00,lhr:0.65},
+    {csi:'21 11 23',desc:'Inspector Test/Drain Assembly',unit:'EA',mat:185,lhr:3.50},
+    {csi:'21 11 23',desc:'Flow Switch - 1" to 2"',unit:'EA',mat:145,lhr:2.00},
+    {csi:'21 11 23',desc:'Tamper Switch - OS&Y Gate Valve',unit:'EA',mat:95,lhr:1.50},
+  ]},
+  d22:{num:'22',name:'Plumbing',clr:C.emer,items:[
+    {csi:'22 05 23',desc:'Copper Pipe - 1/2" Type L',unit:'LF',mat:4.85,lhr:0.22},
+    {csi:'22 05 23',desc:'Copper Pipe - 3/4" Type L',unit:'LF',mat:7.25,lhr:0.28},
+    {csi:'22 05 23',desc:'Copper Pipe - 1" Type L',unit:'LF',mat:10.50,lhr:0.35},
+    {csi:'22 05 23',desc:'PVC DWV - 3" Schedule 40',unit:'LF',mat:5.50,lhr:0.30},
+    {csi:'22 05 23',desc:'PVC DWV - 4" Schedule 40',unit:'LF',mat:7.85,lhr:0.35},
+    {csi:'22 05 23',desc:'PEX Tubing - 1/2"',unit:'LF',mat:1.85,lhr:0.15},
+    {csi:'22 05 23',desc:'Cast Iron Pipe - 3" No-Hub',unit:'LF',mat:12.50,lhr:0.45},
+    {csi:'22 11 16',desc:'Water Heater - 50 gal Electric',unit:'EA',mat:685,lhr:6.00},
+    {csi:'22 11 16',desc:'Water Heater - 50 gal Gas',unit:'EA',mat:785,lhr:7.00},
+    {csi:'22 42 13',desc:'Water Closet - Floor-mounted MF',unit:'EA',mat:385,lhr:4.50},
+    {csi:'22 42 13',desc:'Lavatory - Wall-hung Commercial',unit:'EA',mat:285,lhr:3.50},
+    {csi:'22 42 13',desc:'Urinal - Flush Valve',unit:'EA',mat:425,lhr:4.00},
+    {csi:'22 42 13',desc:'Floor Drain - 4" Cast Iron',unit:'EA',mat:185,lhr:3.00},
+    {csi:'22 11 00',desc:'Backflow Preventer - 1" RPZ',unit:'EA',mat:485,lhr:4.00},
+  ]},
+  d23:{num:'23',name:'HVAC',clr:C.cyan,items:[
+    {csi:'23 07 13',desc:'Duct Wrap Insulation - 2" Fiberglass',unit:'SF',mat:1.85,lhr:0.040},
+    {csi:'23 07 19',desc:'Pipe Insulation - 1" Fiberglass',unit:'LF',mat:3.25,lhr:0.12},
+    {csi:'23 09 23',desc:'Thermostat - Programmable 7-day',unit:'EA',mat:95,lhr:1.50},
+    {csi:'23 31 13',desc:'Rectangular Duct - Galv. 16 ga.',unit:'LB',mat:2.85,lhr:0.18},
+    {csi:'23 31 13',desc:'Round Spiral Duct - 8" dia.',unit:'LF',mat:7.50,lhr:0.22},
+    {csi:'23 31 13',desc:'Round Spiral Duct - 12" dia.',unit:'LF',mat:11.50,lhr:0.28},
+    {csi:'23 31 13',desc:'Flexible Duct - 8" dia.',unit:'LF',mat:4.25,lhr:0.15},
+    {csi:'23 33 00',desc:'Volume Damper - Round 8"',unit:'EA',mat:38,lhr:0.50},
+    {csi:'23 37 13',desc:'Supply Diffuser - 12x12',unit:'EA',mat:32,lhr:0.75},
+    {csi:'23 37 13',desc:'Return Air Grille - 20x20',unit:'EA',mat:48,lhr:0.75},
+    {csi:'23 34 23',desc:'Exhaust Fan - Bath 110 CFM',unit:'EA',mat:85,lhr:1.50},
+    {csi:'23 73 13',desc:'Air Handling Unit - 5 Ton',unit:'EA',mat:4800,lhr:16.00},
+    {csi:'23 81 26',desc:'Split System - 2 Ton 14 SEER2',unit:'EA',mat:2200,lhr:12.00},
+    {csi:'23 81 26',desc:'Split System - 3 Ton 14 SEER2',unit:'EA',mat:2800,lhr:14.00},
+    {csi:'23 81 26',desc:'Split System - 5 Ton 14 SEER2',unit:'EA',mat:4200,lhr:18.00},
+    {csi:'23 74 13',desc:'Rooftop Unit (RTU) - 5 Ton',unit:'EA',mat:7500,lhr:24.00},
+  ]},
+  d26:{num:'26',name:'Electrical',clr:C.blue,items:[
+    {csi:'26 05 19',desc:'Wire - #12 AWG THHN',unit:'LF',mat:0.28,lhr:0.008},
+    {csi:'26 05 19',desc:'Wire - #10 AWG THHN',unit:'LF',mat:0.45,lhr:0.009},
+    {csi:'26 05 19',desc:'Wire - #8 AWG THHN',unit:'LF',mat:0.72,lhr:0.010},
+    {csi:'26 05 19',desc:'Wire - #6 AWG THHN',unit:'LF',mat:1.15,lhr:0.012},
+    {csi:'26 05 19',desc:'MC Cable - 12/2',unit:'LF',mat:0.95,lhr:0.018},
+    {csi:'26 05 33',desc:'Conduit - 1/2" EMT w/ fittings',unit:'LF',mat:1.45,lhr:0.065},
+    {csi:'26 05 33',desc:'Conduit - 3/4" EMT w/ fittings',unit:'LF',mat:1.95,lhr:0.075},
+    {csi:'26 05 33',desc:'Conduit - 1" EMT w/ fittings',unit:'LF',mat:2.85,lhr:0.090},
+    {csi:'26 05 33',desc:'Conduit - 1" Rigid PVC Sch 40',unit:'LF',mat:1.55,lhr:0.065},
+    {csi:'26 24 16',desc:'Panelboard - 100A 20-ckt',unit:'EA',mat:285,lhr:6.00},
+    {csi:'26 24 16',desc:'Panelboard - 200A 40-ckt',unit:'EA',mat:475,lhr:8.00},
+    {csi:'26 28 13',desc:'Circuit Breaker - 1P 20A',unit:'EA',mat:12,lhr:0.25},
+    {csi:'26 28 13',desc:'Circuit Breaker - 2P 30A',unit:'EA',mat:28,lhr:0.30},
+    {csi:'26 27 26',desc:'Duplex Receptacle - 15A 125V',unit:'EA',mat:4.50,lhr:0.45},
+    {csi:'26 27 26',desc:'GFCI Receptacle - 20A',unit:'EA',mat:18,lhr:0.50},
+    {csi:'26 27 26',desc:'Single-pole Switch - 15A',unit:'EA',mat:4.25,lhr:0.40},
+    {csi:'26 51 13',desc:'LED Troffer - 2x4 40W',unit:'EA',mat:68,lhr:1.00},
+    {csi:'26 51 13',desc:'LED Downlight - 6" Recessed',unit:'EA',mat:42,lhr:0.75},
+    {csi:'26 56 13',desc:'LED Wall Pack - 40W',unit:'EA',mat:145,lhr:2.00},
+  ]},
+  d31:{num:'31',name:'Earthwork',clr:C.yel,items:[
+    {csi:'31 10 00',desc:'Site Clearing - Light Vegetation',unit:'AC',mat:1850,lhr:8.00},
+    {csi:'31 20 00',desc:'Excavation - Bulk Unclassified',unit:'CY',mat:4.50,lhr:0.12},
+    {csi:'31 20 00',desc:"Excavation - Trench 4' Deep",unit:'LF',mat:12.50,lhr:0.45},
+    {csi:'31 20 00',desc:'Excavation - Footing',unit:'CY',mat:8.50,lhr:0.25},
+    {csi:'31 22 00',desc:'Grading - Finish Grade',unit:'SY',mat:1.85,lhr:0.065},
+    {csi:'31 23 23',desc:'Fill & Backfill - Select Fill Compact',unit:'CY',mat:18.50,lhr:0.35},
+    {csi:'31 23 23',desc:'Fill - Crushed Stone 57 6" Base',unit:'CY',mat:32.00,lhr:0.20},
+    {csi:'31 25 00',desc:'Erosion Control - Silt Fence',unit:'LF',mat:2.85,lhr:0.065},
+    {csi:'31 25 00',desc:'Erosion Control - Inlet Protection',unit:'EA',mat:85,lhr:1.50},
+  ]},
+  d32:{num:'32',name:'Exterior Improvements',clr:C.grn,items:[
+    {csi:'32 11 23',desc:'Aggregate Base - 6" Crushed Stone',unit:'SY',mat:8.50,lhr:0.18},
+    {csi:'32 12 16',desc:'Asphalt Paving - 2" Surface Course',unit:'SY',mat:12.50,lhr:0.30},
+    {csi:'32 12 16',desc:'Asphalt Paving - 3" Binder Course',unit:'SY',mat:14.50,lhr:0.32},
+    {csi:'32 13 13',desc:'Site Concrete - 4" Sidewalk',unit:'SF',mat:5.85,lhr:0.18},
+    {csi:'32 13 13',desc:'Site Concrete - 6" Drive Approach',unit:'SF',mat:7.50,lhr:0.22},
+    {csi:'32 16 13',desc:'Curb & Gutter - 6"x24" Std. CIP',unit:'LF',mat:18.50,lhr:0.65},
+    {csi:'32 17 23',desc:'Pavement Marking - 4" Yellow',unit:'LF',mat:0.45,lhr:0.012},
+    {csi:'32 31 13',desc:"Chain-link Fence - 6' Galvanized",unit:'LF',mat:22.00,lhr:0.65},
+    {csi:'32 92 00',desc:'Seeding - Hydroseed',unit:'MSF',mat:285,lhr:2.00},
+    {csi:'32 93 00',desc:'Sodding - Bermuda Grass',unit:'SY',mat:4.85,lhr:0.085},
+  ]},
+  d33:{num:'33',name:'Utilities',clr:C.teal,items:[
+    {csi:'33 11 00',desc:'PVC Water Main - 6" C900',unit:'LF',mat:12.50,lhr:0.45},
+    {csi:'33 11 00',desc:'PVC Water Main - 8" C900',unit:'LF',mat:17.50,lhr:0.55},
+    {csi:'33 11 13',desc:'Water Service - 1" Copper',unit:'LF',mat:12.00,lhr:0.45},
+    {csi:'33 12 13',desc:'Fire Hydrant Assembly - Complete',unit:'EA',mat:3850,lhr:16.00},
+    {csi:'33 12 13',desc:'Gate Valve - 6" w/ Box',unit:'EA',mat:485,lhr:4.00},
+    {csi:'33 31 00',desc:'PVC Sanitary Sewer - 4" SDR 35',unit:'LF',mat:8.50,lhr:0.40},
+    {csi:'33 31 00',desc:'PVC Sanitary Sewer - 6" SDR 35',unit:'LF',mat:12.50,lhr:0.50},
+    {csi:'33 31 00',desc:'PVC Sanitary Sewer - 8" SDR 35',unit:'LF',mat:17.00,lhr:0.60},
+    {csi:'33 40 00',desc:'Concrete Storm Pipe - 15" RCP',unit:'LF',mat:22.00,lhr:0.65},
+    {csi:'33 40 00',desc:'Concrete Storm Pipe - 24" RCP',unit:'LF',mat:38.00,lhr:0.85},
+    {csi:'33 41 13',desc:'Precast Manhole - 48" dia.',unit:'EA',mat:2850,lhr:12.00},
+    {csi:'33 41 13',desc:'Catch Basin - 24"x24" Precast',unit:'EA',mat:1250,lhr:8.00},
+  ]},
+};
+
+const DIV_ORDER=['d03','d04','d05','d06','d07','d08','d09','d21','d22','d23','d26','d31','d32','d33'];
+
+const mkProj=(ov={})=>{
+  const d={};
+  DIV_ORDER.forEach(k=>{d[k]=DIVS[k].items.map(r=>({...r,id:uid(),qty:'',waste:0,notes:''}));});
+  return{id:uid(),name:'',client:'',address:'',number:'',date:new Date().toISOString().slice(0,10),...d,
+    labor:[
+      {id:uid(),trade:'Concrete Finisher',workers:2,hours:'',rate:58},
+      {id:uid(),trade:'Mason',workers:2,hours:'',rate:68},
+      {id:uid(),trade:'Carpenter / Framer',workers:2,hours:'',rate:62},
+      {id:uid(),trade:'Roofer',workers:2,hours:'',rate:65},
+      {id:uid(),trade:'Plumber',workers:2,hours:'',rate:85},
+      {id:uid(),trade:'Sheet Metal / HVAC',workers:2,hours:'',rate:76},
+      {id:uid(),trade:'Electrician - JW',workers:2,hours:'',rate:88},
+      {id:uid(),trade:'Electrician - Apprentice',workers:1,hours:'',rate:52},
+      {id:uid(),trade:'General Laborer',workers:2,hours:'',rate:38},
+      {id:uid(),trade:'Foreman',workers:1,hours:'',rate:96},
+    ],
+    equip:[
+      {id:uid(),name:'Concrete Pump',unit:'days',qty:'',rate:850,notes:''},
+      {id:uid(),name:'Telehandler',unit:'days',qty:'',rate:425,notes:''},
+      {id:uid(),name:'Excavator - 30 Ton',unit:'days',qty:'',rate:1650,notes:''},
+      {id:uid(),name:'Scaffolding - 100 SF Bay',unit:'mo',qty:'',rate:1200,notes:''},
+      {id:uid(),name:'Generator - 20 kW',unit:'days',qty:'',rate:175,notes:''},
+    ],
+    subs:[
+      {id:uid(),trade:'Earthwork / Excavation',bids:[],awarded:null,notes:''},
+      {id:uid(),trade:'Structural Steel Erection',bids:[],awarded:null,notes:''},
+      {id:uid(),trade:'Roofing',bids:[],awarded:null,notes:''},
+      {id:uid(),trade:'Fire Sprinkler',bids:[],awarded:null,notes:''},
+      {id:uid(),trade:'Special Inspection / Testing',bids:[],awarded:null,notes:''},
+      {id:uid(),trade:'Paving / Sitework',bids:[],awarded:null,notes:''},
+    ],
+    compliance:[
+      {id:uid(),code:'ACI 318-19',sect:'§20.6.1',div:'d03',desc:'Min concrete cover - footing 3", walls 2"',status:'pending',notes:''},
+      {id:uid(),code:'ACI 318-19',sect:'§26.4.2',div:'d03',desc:"f'c minimum 2,500 psi structural",status:'pending',notes:''},
+      {id:uid(),code:'IBC 2021',sect:'§1905.6',div:'d03',desc:'Test cylinders - 1 set per 100 CY',status:'pending',notes:''},
+      {id:uid(),code:'TMS 402-22',sect:'§7.3.2',div:'d04',desc:"f'm min 1,500 psi for CMU",status:'pending',notes:''},
+      {id:uid(),code:'IBC 2021',sect:'§2103.2',div:'d04',desc:'Mortar Type S or M below grade',status:'pending',notes:''},
+      {id:uid(),code:'AISC 360',sect:'§J3',div:'d05',desc:'Bolt installation & inspection per AISC 360',status:'pending',notes:''},
+      {id:uid(),code:'IBC 2021',sect:'§2303.2',div:'d06',desc:'Lumber grade marks verified on site',status:'pending',notes:''},
+      {id:uid(),code:'IECC 2021',sect:'§C402.2',div:'d07',desc:'Insulation R-values meet IECC climate zone',status:'pending',notes:''},
+      {id:uid(),code:'IBC 2021',sect:'§715',div:'d08',desc:'Fire-rated doors & frames per IBC §715',status:'pending',notes:''},
+      {id:uid(),code:'ADA 2010',sect:'§404',div:'d08',desc:'Door hardware operable with closed fist',status:'pending',notes:''},
+      {id:uid(),code:'IBC 2021',sect:'§803',div:'d09',desc:'Interior finish flame spread - Class A/B/C',status:'pending',notes:''},
+      {id:uid(),code:'NFPA 13',sect:'§8.15',div:'d21',desc:'Hydraulic design area & density verified',status:'pending',notes:''},
+      {id:uid(),code:'IPC 2021',sect:'§604',div:'d22',desc:'Water supply pressure 40-80 PSI at fixtures',status:'pending',notes:''},
+      {id:uid(),code:'IPC 2021',sect:'§608',div:'d22',desc:'Backflow prevention installed per IPC §608',status:'pending',notes:''},
+      {id:uid(),code:'IMC 2021',sect:'§603.9',div:'d23',desc:'Duct joints sealed with mastic or UL 181 tape',status:'pending',notes:''},
+      {id:uid(),code:'ASHRAE 90.1',sect:'§6.5.1',div:'d23',desc:'HVAC equipment meets min efficiency ratings',status:'pending',notes:''},
+      {id:uid(),code:'NEC 2023',sect:'§210.8',div:'d26',desc:'GFCI protection - bathrooms, kitchens, outdoors',status:'pending',notes:''},
+      {id:uid(),code:'NEC 2023',sect:'§210.12',div:'d26',desc:'AFCI required - 120V 15A/20A dwelling circuits',status:'pending',notes:''},
+      {id:uid(),code:'NEC 2023',sect:'§250.50',div:'d26',desc:'Grounding electrode system properly bonded',status:'pending',notes:''},
+      {id:uid(),code:'NEC 2023',sect:'§408.4',div:'d26',desc:'Panel circuits labeled clearly & permanently',status:'pending',notes:''},
+      {id:uid(),code:'EPA NPDES',sect:'---',div:'d31',desc:'Stormwater Pollution Prevention Plan (SWPPP)',status:'pending',notes:''},
+      {id:uid(),code:'ADA 2010',sect:'§402',div:'d32',desc:'Accessible route - surface slope max 1:20',status:'pending',notes:''},
+      {id:uid(),code:'AWWA C600',sect:'---',div:'d33',desc:'Water main pressure test - 150 PSI for 2 hrs',status:'pending',notes:''},
+    ],
+    changeOrders:[],notes:'',overhead:15,profit:10,...ov};
+};
+
+// Shared components
+const Btn=({ch,amber,sm,onClick,st,dis})=>R('button',{onClick,disabled:dis,style:{display:'inline-flex',alignItems:'center',gap:5,padding:sm?'4px 9px':'6px 13px',borderRadius:6,border:`1px solid ${amber?C.amber:C.brd}`,background:amber?C.amber:'transparent',color:amber?'#000':dis?C.mut:C.txt,cursor:dis?'not-allowed':'pointer',fontSize:sm?11:12,fontWeight:amber?600:400,opacity:dis?0.5:1,...st}},ch);
+const DelBtn=({onClick})=>R('button',{onClick,style:{background:'none',border:'none',cursor:'pointer',color:C.mut,padding:'0 2px',fontSize:14,lineHeight:1},onMouseOver:e=>e.currentTarget.style.color=C.red,onMouseOut:e=>e.currentTarget.style.color=C.mut},'\u00D7');
+const PlusIco=()=>R('svg',{width:10,height:10,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:3},R('path',{d:'M12 5v14M5 12h14'}));
+
+function TkTable({rows,setRows,dk}){
+  const d=DIVS[dk]||{};
+  const up=(id,f,v)=>setRows(rows.map(r=>r.id===id?{...r,[f]:v}:r));
+  const eQ=r=>(parseFloat(r.qty)||0)*(1+(parseFloat(r.waste)||0)/100);
+  const tM=rows.reduce((s,r)=>s+eQ(r)*r.mat,0);
+  const tH=rows.reduce((s,r)=>s+eQ(r)*r.lhr,0);
+  return R('div',null,
+    R('div',{style:{overflowX:'auto'}},
+      R('table',{style:{width:'100%',borderCollapse:'collapse',minWidth:760}},
+        R('thead',null,R('tr',null,['CSI','Description','Qty','Waste%','Unit','$/Unit','Mat Total','Hrs','Notes',''].map(h=>R('th',{key:h,style:thS},h)))),
+        R('tbody',null,rows.map(r=>{
+          const eq=eQ(r);
+          return R('tr',{key:r.id,onMouseEnter:e=>Array.from(e.currentTarget.cells).forEach(c=>c.style.background='rgba(255,255,255,0.025)'),onMouseLeave:e=>Array.from(e.currentTarget.cells).forEach(c=>c.style.background='')},
+            R('td',{style:tdS},R('input',{style:{...inS,width:76,fontFamily:'monospace',fontSize:10,color:d.clr||C.amber},value:r.csi,onChange:e=>up(r.id,'csi',e.target.value)})),
+            R('td',{style:{...tdS,minWidth:180}},R('input',{style:{...inS,minWidth:180},value:r.desc,onChange:e=>up(r.id,'desc',e.target.value)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:52,textAlign:'right',fontFamily:'monospace'},type:'number',min:0,value:r.qty,onChange:e=>up(r.id,'qty',e.target.value)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:46,textAlign:'right',fontFamily:'monospace',color:C.teal},type:'number',min:0,max:50,step:.5,value:r.waste||0,onChange:e=>up(r.id,'waste',parseFloat(e.target.value)||0)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:44},value:r.unit,onChange:e=>up(r.id,'unit',e.target.value)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:64,textAlign:'right',fontFamily:'monospace'},type:'number',min:0,step:.01,value:r.mat,onChange:e=>up(r.id,'mat',parseFloat(e.target.value)||0)})),
+            R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',color:d.clr||C.amber,fontWeight:500}},fmt$(eq*r.mat)),
+            R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',color:C.blue}},fN(eq*r.lhr)),
+            R('td',{style:tdS},R('input',{style:{...inS,fontSize:11,color:C.mut},value:r.notes,onChange:e=>up(r.id,'notes',e.target.value),placeholder:'notes...'})),
+            R('td',{style:{...tdS,width:22}},R(DelBtn,{onClick:()=>setRows(rows.filter(x=>x.id!==r.id))}))
+          );
+        })),
+        R('tfoot',null,R('tr',{style:{background:C.s3}},
+          R('td',{colSpan:6,style:{...tdS,fontSize:10,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em'}},`${rows.length} items`),
+          R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',fontWeight:700,color:d.clr||C.amber,fontSize:13}},fmt$(tM)),
+          R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',fontWeight:700,color:C.blue}},`${fN(tH)}h`),
+          R('td',{colSpan:2,style:tdS})
+        ))
+      )
+    ),
+    R('div',{style:{padding:'7px 12px'}},
+      R(Btn,{ch:R('span',null,R(PlusIco),' Add Line Item'),sm:true,onClick:()=>setRows([...rows,{id:uid(),csi:`${d.num} 00 00`,desc:'',qty:'',waste:0,unit:'EA',mat:0,lhr:0,notes:''}])})
+    )
+  );
+}
+
+function LabTable({rows,setRows,proj}){
+  const up=(id,f,v)=>setRows(rows.map(r=>r.id===id?{...r,[f]:v}:r));
+  const tot=rows.reduce((s,r)=>s+(r.workers||0)*(parseFloat(r.hours)||0)*r.rate,0);
+  const eQ=r=>(parseFloat(r.qty)||0)*(1+(parseFloat(r.waste)||0)/100);
+  const allHrs=DIV_ORDER.reduce((s,k)=>(proj[k]||[]).reduce((a,r)=>a+eQ(r)*r.lhr,s),0);
+  return R('div',null,
+    R('div',{style:{margin:'12px 12px 0',padding:12,background:C.s3,borderRadius:8,border:`1px solid ${C.brd}`,fontSize:12}},
+      R('span',{style:{color:C.mut}},'Total estimated hours from all takeoffs: '),
+      R('span',{style:{color:C.grn,fontFamily:'monospace',fontWeight:700}},fN(allHrs),' hrs')
+    ),
+    R('div',{style:{overflowX:'auto',marginTop:12}},
+      R('table',{style:{width:'100%',borderCollapse:'collapse'}},
+        R('thead',null,R('tr',null,['Trade','Workers','Hours','Rate ($/hr)','Total',''].map(h=>R('th',{key:h,style:thS},h)))),
+        R('tbody',null,rows.map(r=>{
+          const t=(r.workers||0)*(parseFloat(r.hours)||0)*r.rate;
+          return R('tr',{key:r.id},
+            R('td',{style:{...tdS,minWidth:165}},R('input',{style:{...inS,minWidth:165},value:r.trade,onChange:e=>up(r.id,'trade',e.target.value)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:55,textAlign:'right',fontFamily:'monospace'},type:'number',min:1,value:r.workers,onChange:e=>up(r.id,'workers',parseInt(e.target.value)||0)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:68,textAlign:'right',fontFamily:'monospace'},type:'number',min:0,value:r.hours,onChange:e=>up(r.id,'hours',e.target.value)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:64,textAlign:'right',fontFamily:'monospace'},type:'number',min:0,value:r.rate,onChange:e=>up(r.id,'rate',parseFloat(e.target.value)||0)})),
+            R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',color:C.grn,fontWeight:500}},fmt$(t)),
+            R('td',{style:{...tdS,width:22}},R(DelBtn,{onClick:()=>setRows(rows.filter(x=>x.id!==r.id))}))
+          );
+        })),
+        R('tfoot',null,R('tr',{style:{background:C.s3}},
+          R('td',{colSpan:4,style:{...tdS,fontSize:10,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em'}},'Total Labor'),
+          R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',fontWeight:700,color:C.grn,fontSize:13}},fmt$(tot)),
+          R('td',{style:tdS})
+        ))
+      )
+    ),
+    R('div',{style:{padding:'7px 12px'}},R(Btn,{ch:R('span',null,R(PlusIco),' Add Trade'),sm:true,onClick:()=>setRows([...rows,{id:uid(),trade:'',workers:1,hours:'',rate:55}])}))
+  );
+}
+
+function EqTable({rows,setRows}){
+  const up=(id,f,v)=>setRows(rows.map(r=>r.id===id?{...r,[f]:v}:r));
+  const tot=rows.reduce((s,r)=>s+(parseFloat(r.qty)||0)*r.rate,0);
+  return R('div',null,
+    R('div',{style:{overflowX:'auto'}},
+      R('table',{style:{width:'100%',borderCollapse:'collapse',minWidth:520}},
+        R('thead',null,R('tr',null,['Equipment','Unit','Qty','Rate','Total','Notes',''].map(h=>R('th',{key:h,style:thS},h)))),
+        R('tbody',null,rows.map(r=>{
+          const t=(parseFloat(r.qty)||0)*r.rate;
+          return R('tr',{key:r.id},
+            R('td',{style:{...tdS,minWidth:175}},R('input',{style:{...inS,minWidth:175},value:r.name,onChange:e=>up(r.id,'name',e.target.value)})),
+            R('td',{style:tdS},R('select',{value:r.unit,onChange:e=>up(r.id,'unit',e.target.value),style:{background:'transparent',border:'none',color:C.txt,fontSize:12,cursor:'pointer',outline:'none'}},
+              ['days','weeks','mo','loads','each'].map(u=>R('option',{key:u,value:u,style:{background:C.s2}},u))
+            )),
+            R('td',{style:tdS},R('input',{style:{...inS,width:52,textAlign:'right',fontFamily:'monospace'},type:'number',min:0,value:r.qty,onChange:e=>up(r.id,'qty',e.target.value)})),
+            R('td',{style:tdS},R('input',{style:{...inS,width:68,textAlign:'right',fontFamily:'monospace'},type:'number',min:0,step:.01,value:r.rate,onChange:e=>up(r.id,'rate',parseFloat(e.target.value)||0)})),
+            R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',color:C.purp,fontWeight:500}},fmt$(t)),
+            R('td',{style:tdS},R('input',{style:{...inS,fontSize:11,color:C.mut},value:r.notes,onChange:e=>up(r.id,'notes',e.target.value),placeholder:'notes...'})),
+            R('td',{style:{...tdS,width:22}},R(DelBtn,{onClick:()=>setRows(rows.filter(x=>x.id!==r.id))}))
+          );
+        })),
+        R('tfoot',null,R('tr',{style:{background:C.s3}},
+          R('td',{colSpan:4,style:{...tdS,fontSize:10,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em'}},`${rows.length} items`),
+          R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',fontWeight:700,color:C.purp,fontSize:13}},fmt$(tot)),
+          R('td',{colSpan:2,style:tdS})
+        ))
+      )
+    ),
+    R('div',{style:{padding:'7px 12px'}},R(Btn,{ch:R('span',null,R(PlusIco),' Add Equipment'),sm:true,onClick:()=>setRows([...rows,{id:uid(),name:'',unit:'days',qty:'',rate:0,notes:''}])}))
+  );
+}
+
+function SubPanel({rows,setRows}){
+  const [exp,setExp]=useState(null);
+  const [adding,setAdding]=useState(null);
+  const [nb,setNb]=useState({company:'',contact:'',phone:'',amount:'',notes:''});
+  const upT=(id,f,v)=>setRows(rows.map(r=>r.id===id?{...r,[f]:v}:r));
+  const addBid=tid=>{
+    if(!nb.company||!nb.amount)return;
+    const bid={id:uid(),...nb,amount:parseFloat(nb.amount)||0,date:new Date().toISOString().slice(0,10)};
+    setRows(rows.map(r=>r.id===tid?{...r,bids:[...r.bids,bid]}:r));
+    setNb({company:'',contact:'',phone:'',amount:'',notes:''});setAdding(null);
+  };
+  const award=(tid,bid)=>setRows(rows.map(r=>r.id===tid?{...r,awarded:r.awarded===bid?null:bid}:r));
+  const total=rows.reduce((s,r)=>{const ab=r.bids.find(b=>b.id===r.awarded);return s+(ab?ab.amount:0);},0);
+  return R('div',null,
+    R('div',{style:{padding:'9px 12px',borderBottom:`1px solid ${C.brd}`,display:'flex',justifyContent:'space-between',alignItems:'center'}},
+      R('span',{style:{fontSize:11,color:C.mut}},'Track competing bids - award winner to include in total'),
+      R(Btn,{ch:R('span',null,R(PlusIco),' Add Trade'),sm:true,onClick:()=>setRows([...rows,{id:uid(),trade:'New Trade',bids:[],awarded:null,notes:''}])})
+    ),
+    rows.map(t=>{
+      const isE=exp===t.id,low=t.bids.length?Math.min(...t.bids.map(b=>b.amount)):null,aw=t.bids.find(b=>b.id===t.awarded);
+      return R('div',{key:t.id,style:{borderBottom:`1px solid ${C.brd}`}},
+        R('div',{style:{padding:'8px 12px',display:'flex',alignItems:'center',gap:9,cursor:'pointer',background:isE?C.s2:'transparent'},onClick:()=>setExp(isE?null:t.id)},
+          R('svg',{width:11,height:11,viewBox:'0 0 24 24',fill:'none',stroke:C.mut,strokeWidth:2,style:{transform:isE?'rotate(90deg)':'none',transition:'transform .2s',flexShrink:0}},R('path',{d:'M9 18l6-6-6-6'})),
+          R('input',{style:{...inS,flex:1,fontWeight:600,fontSize:13},value:t.trade,onChange:e=>{e.stopPropagation();upT(t.id,'trade',e.target.value);},onClick:e=>e.stopPropagation()}),
+          R('div',{style:{display:'flex',gap:7,alignItems:'center',flexShrink:0}},
+            R('span',{style:{fontSize:11,color:C.mut}},`${t.bids.length} bids`),
+            aw?R('span',{style:{background:'rgba(34,197,94,0.12)',color:C.grn,borderRadius:4,padding:'2px 7px',fontSize:11,fontWeight:500}},fmt$(aw.amount)):R('span',{style:{background:C.s3,color:C.mut,borderRadius:4,padding:'2px 7px',fontSize:11}},'No award'),
+            R('div',{onClick:e=>e.stopPropagation()},R(DelBtn,{onClick:()=>setRows(rows.filter(r=>r.id!==t.id))}))
+          )
+        ),
+        isE&&R('div',{style:{background:C.s2,padding:12}},
+          t.bids.length>0&&R('table',{style:{width:'100%',borderCollapse:'collapse',marginBottom:9}},
+            R('thead',null,R('tr',null,['Company','Contact','Amount','Date','',''].map(h=>R('th',{key:h,style:thS},h)))),
+            R('tbody',null,t.bids.map(bid=>{
+              const isA=t.awarded===bid.id,isL=bid.amount===low;
+              return R('tr',{key:bid.id,style:{background:isA?'rgba(34,197,94,0.06)':'transparent'}},
+                R('td',{style:{...tdS,fontWeight:isL?600:400}},bid.company,isL&&!isA&&R('span',{style:{marginLeft:4,fontSize:9,color:C.blue,background:'rgba(96,165,250,0.1)',borderRadius:3,padding:'1px 4px'}},'low')),
+                R('td',{style:{...tdS,color:C.mut}},bid.contact),
+                R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',color:isA?C.grn:C.txt,fontWeight:isA?700:400}},fmt$(bid.amount)),
+                R('td',{style:{...tdS,color:C.mut,fontSize:11}},bid.date),
+                R('td',{style:tdS},R('button',{onClick:()=>award(t.id,bid.id),style:{background:isA?'rgba(34,197,94,0.15)':'transparent',border:`1px solid ${isA?C.grn:C.brd}`,borderRadius:4,color:isA?C.grn:C.mut,padding:'2px 6px',fontSize:10,cursor:'pointer'}},isA?'Awarded':'Award')),
+                R('td',{style:tdS},R(DelBtn,{onClick:()=>setRows(rows.map(r=>r.id===t.id?{...r,bids:r.bids.filter(b=>b.id!==bid.id)}:r))}))
+              );
+            }))
+          ),
+          adding===t.id?R('div',{style:{background:C.surf,border:`1px solid ${C.brd}`,borderRadius:7,padding:12,marginBottom:8}},
+            R('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:7,marginBottom:7}},
+              [['Company *','company'],['Contact','contact'],['Phone','phone']].map(([l,f])=>R('div',{key:f},R('div',{style:{fontSize:10,color:C.mut,marginBottom:3}},l),R('input',{value:nb[f],onChange:e=>setNb({...nb,[f]:e.target.value}),style:{...I2()}})))
+            ),
+            R('div',{style:{display:'grid',gridTemplateColumns:'1fr 2fr',gap:7,marginBottom:8}},
+              R('div',null,R('div',{style:{fontSize:10,color:C.mut,marginBottom:3}},'Amount *'),R('input',{type:'number',min:0,step:.01,value:nb.amount,onChange:e=>setNb({...nb,amount:e.target.value}),style:{...I2()}})),
+              R('div',null,R('div',{style:{fontSize:10,color:C.mut,marginBottom:3}},'Notes'),R('input',{value:nb.notes,onChange:e=>setNb({...nb,notes:e.target.value}),style:{...I2()}}))
+            ),
+            R('div',{style:{display:'flex',gap:7}},
+              R(Btn,{ch:'Add Bid',amber:true,sm:true,onClick:()=>addBid(t.id),dis:!nb.company||!nb.amount}),
+              R(Btn,{ch:'Cancel',sm:true,onClick:()=>setAdding(null)})
+            )
+          ):R(Btn,{ch:R('span',null,R(PlusIco),' Add Bid'),sm:true,onClick:()=>setAdding(t.id)})
+        )
+      );
+    }),
+    rows.length>0&&R('div',{style:{padding:'9px 12px',background:C.s3,display:'flex',justifyContent:'space-between',alignItems:'center'}},
+      R('span',{style:{color:C.mut,fontSize:11,textTransform:'uppercase',letterSpacing:'0.07em'}},'Total Awarded Subcontract Cost'),
+      R('span',{style:{fontFamily:'monospace',fontSize:14,fontWeight:700,color:C.blue}},fmt$(total))
+    )
+  );
+}
+
+function CompPanel({rows,setRows}){
+  const up=(id,f,v)=>setRows(rows.map(r=>r.id===id?{...r,[f]:v}:r));
+  const bg={pass:'rgba(34,197,94,0.12)',fail:'rgba(239,68,68,0.12)',na:'rgba(107,114,128,0.12)',pending:C.aBg};
+  const bd={pass:'rgba(34,197,94,0.4)',fail:'rgba(239,68,68,0.4)',na:'rgba(107,114,128,0.4)',pending:C.aBrd};
+  const tc={pass:C.grn,fail:C.red,na:C.mut,pending:C.amber};
+  return R('div',null,DIV_ORDER.map(dk=>{
+    const d=DIVS[dk],gr=rows.filter(r=>r.div===dk);
+    if(!gr.length)return null;
+    const pass=gr.filter(r=>r.status==='pass').length,fail=gr.filter(r=>r.status==='fail').length,pend=gr.filter(r=>r.status==='pending').length;
+    return R('div',{key:dk,style:{marginBottom:16}},
+      R('div',{style:{display:'flex',alignItems:'center',gap:9,padding:'8px 12px',background:C.s3,borderBottom:`1px solid ${C.brd}`,borderLeft:`3px solid ${d.clr}`}},
+        R('span',{style:{fontWeight:600,fontSize:12}},'Div. ',d.num,' - ',d.name),
+        R('span',{style:{fontSize:10,background:'rgba(34,197,94,0.12)',color:C.grn,padding:'2px 6px',borderRadius:4}},`${pass} pass`),
+        fail>0&&R('span',{style:{fontSize:10,background:'rgba(239,68,68,0.12)',color:C.red,padding:'2px 6px',borderRadius:4}},`${fail} fail`),
+        pend>0&&R('span',{style:{fontSize:10,background:C.aBg,color:C.amber,padding:'2px 6px',borderRadius:4}},`${pend} pending`)
+      ),
+      R('table',{style:{width:'100%',borderCollapse:'collapse'}},
+        R('thead',null,R('tr',null,['Code','Section','Requirement','Status','Notes'].map(h=>R('th',{key:h,style:thS},h)))),
+        R('tbody',null,gr.map(r=>R('tr',{key:r.id},
+          R('td',{style:{...tdS,color:d.clr,fontSize:10,fontFamily:'monospace',whiteSpace:'nowrap'}},r.code),
+          R('td',{style:{...tdS,color:C.blue,fontSize:10,fontFamily:'monospace',whiteSpace:'nowrap'}},r.sect),
+          R('td',{style:{...tdS,maxWidth:260,fontSize:11}},r.desc),
+          R('td',{style:{...tdS,whiteSpace:'nowrap'}},
+            R('select',{value:r.status,onChange:e=>up(r.id,'status',e.target.value),style:{background:bg[r.status],border:`1px solid ${bd[r.status]}`,color:tc[r.status],borderRadius:5,padding:'2px 6px',fontSize:10,cursor:'pointer',outline:'none'}},
+              ['pending','pass','fail','na'].map(s=>R('option',{key:s,value:s,style:{background:C.s2}},s[0].toUpperCase()+s.slice(1)))
+            )
+          ),
+          R('td',{style:tdS},R('input',{style:{...inS,fontSize:11,color:C.mut},value:r.notes,onChange:e=>up(r.id,'notes',e.target.value),placeholder:'notes...'}))
+        )))
+      )
+    );
+  }));
+}
+
+function COPanel({rows,setRows}){
+  const up=(id,f,v)=>setRows(rows.map(r=>r.id===id?{...r,[f]:v}:r));
+  const add=()=>setRows([...rows,{id:uid(),number:`CO-${String(rows.length+1).padStart(3,'0')}`,desc:'',date:new Date().toISOString().slice(0,10),amount:0,status:'pending',notes:''}]);
+  const app=rows.filter(r=>r.status==='approved').reduce((s,r)=>s+(parseFloat(r.amount)||0),0);
+  const bg={approved:'rgba(34,197,94,0.12)',rejected:'rgba(239,68,68,0.12)',pending:C.aBg};
+  const bd={approved:'rgba(34,197,94,0.4)',rejected:'rgba(239,68,68,0.4)',pending:C.aBrd};
+  const tc={approved:C.grn,rejected:C.red,pending:C.amber};
+  if(!rows.length)return R('div',{style:{padding:32,textAlign:'center',color:C.mut}},
+    R('div',{style:{fontWeight:600,color:C.txt,marginBottom:6}},'No change orders yet'),
+    R('div',{style:{fontSize:12,marginBottom:14}},'Track additions and deductions from your base bid.'),
+    R(Btn,{ch:'Create First Change Order',amber:true,onClick:add})
+  );
+  return R('div',null,
+    R('div',{style:{overflowX:'auto'}},
+      R('table',{style:{width:'100%',borderCollapse:'collapse',minWidth:580}},
+        R('thead',null,R('tr',null,['CO #','Description','Date','Amount','Status','Notes',''].map(h=>R('th',{key:h,style:thS},h)))),
+        R('tbody',null,rows.map(r=>{
+          const a=parseFloat(r.amount)||0;
+          return R('tr',{key:r.id},
+            R('td',{style:{...tdS,fontFamily:'monospace',fontSize:10,color:C.amber,width:70}},R('input',{style:{...inS,width:70,fontFamily:'monospace',fontSize:10,color:C.amber},value:r.number,onChange:e=>up(r.id,'number',e.target.value)})),
+            R('td',{style:{...tdS,minWidth:175}},R('input',{style:{...inS,minWidth:175},value:r.desc,onChange:e=>up(r.id,'desc',e.target.value),placeholder:'scope of change...'})),
+            R('td',{style:tdS},R('input',{type:'date',style:{...inS,width:104,fontSize:11},value:r.date,onChange:e=>up(r.id,'date',e.target.value)})),
+            R('td',{style:tdS},R('input',{type:'number',step:.01,style:{...inS,width:84,textAlign:'right',fontFamily:'monospace',color:a>=0?C.grn:C.red},value:r.amount,onChange:e=>up(r.id,'amount',e.target.value)})),
+            R('td',{style:tdS},R('select',{value:r.status,onChange:e=>up(r.id,'status',e.target.value),style:{background:bg[r.status],border:`1px solid ${bd[r.status]}`,color:tc[r.status],borderRadius:5,padding:'2px 6px',fontSize:10,cursor:'pointer',outline:'none'}},
+              ['pending','approved','rejected'].map(s=>R('option',{key:s,value:s,style:{background:C.s2}},s[0].toUpperCase()+s.slice(1)))
+            )),
+            R('td',{style:tdS},R('input',{style:{...inS,fontSize:11,color:C.mut},value:r.notes,onChange:e=>up(r.id,'notes',e.target.value),placeholder:'notes...'})),
+            R('td',{style:{...tdS,width:22}},R(DelBtn,{onClick:()=>setRows(rows.filter(x=>x.id!==r.id))}))
+          );
+        })),
+        R('tfoot',null,R('tr',{style:{background:C.s3}},
+          R('td',{colSpan:3,style:{...tdS,fontSize:10,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em'}},`${rows.length} COs`),
+          R('td',{style:{...tdS,fontFamily:'monospace',textAlign:'right',fontWeight:700,color:app>=0?C.grn:C.red,fontSize:13}},`${app>=0?'+':''}${fmt$(app)}`),
+          R('td',{colSpan:3,style:tdS})
+        ))
+      )
+    ),
+    R('div',{style:{padding:'7px 12px'}},R(Btn,{ch:R('span',null,R(PlusIco),' Add CO'),sm:true,onClick:add}))
+  );
+}
+
+function AIPanel({proj,tots}){
+  const [msgs,setMsgs]=useState([]);
+  const [inp,setInp]=useState('');
+  const [load,setLoad]=useState(false);
+  const endRef=useRef(null);
+  const {tot,lab,eq,sb,co}=tots;
+  const fail=proj.compliance.filter(r=>r.status==='fail').length;
+  const pend=proj.compliance.filter(r=>r.status==='pending').length;
+  const eQ=r=>(parseFloat(r.qty)||0)*(1+(parseFloat(r.waste)||0)/100);
+  const matBreakdown=DIV_ORDER.map(k=>{const m=(proj[k]||[]).reduce((s,r)=>s+eQ(r)*r.mat,0);return m>0?`Div.${DIVS[k].num} ${DIVS[k].name}: ${fmt$(m)}`:null;}).filter(Boolean).join(' | ');
+  const sys=`You are ConstructCost AI, expert CSI MasterFormat estimating assistant. Project: ${proj.name||'Untitled'} | Client: ${proj.client||'N/A'} | ${proj.date}. ${matBreakdown}. Labor: ${fmt$(lab)} | Equipment: ${fmt$(eq)} | Subs: ${fmt$(sb)} | COs: ${fmt$(co)}. Total: ${fmt$(tot)}. Compliance: ${proj.compliance.filter(r=>r.status==='pass').length} pass, ${fail} fail, ${pend} pending. Be concise and professional. Covers residential and commercial work.`;
+  const QA=[
+    {l:'Write Bid Proposal Letter',p:'Write a professional bid proposal letter covering all active divisions.'},
+    {l:'Review for Missing Items',p:'Review all active divisions for commonly missed line items.'},
+    {l:'Draft Scope Exclusions',p:'Draft clear scope exclusions for all active divisions.'},
+    {l:'Residential vs. Commercial',p:'Explain key pricing, material, and code differences between residential and commercial work for the active divisions.'},
+    {l:'Code Compliance Summary',p:`Summarize the most important code requirements. There are ${fail} failed and ${pend} pending items.`},
+  ];
+  const send=async text=>{
+    const um={role:'user',content:text||inp};
+    if(!um.content.trim())return;
+    setMsgs(m=>[...m,um]);setInp('');setLoad(true);
+    try{
+      const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1200,system:sys,messages:[...msgs,um]})});
+      const d=await res.json();
+      setMsgs(m=>[...m,{role:'assistant',content:d.content?.[0]?.text||'No response.'}]);
+    }catch(e){setMsgs(m=>[...m,{role:'assistant',content:'Connection error. Please try again.'}]);}
+    setLoad(false);
+  };
+  useEffect(()=>{endRef.current?.scrollIntoView({behavior:'smooth'});},[msgs,load]);
+  return R('div',{style:{display:'flex',flexDirection:'column',height:'calc(100vh - 155px)',minHeight:460}},
+    msgs.length===0?R('div',{style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:20}},
+      R('div',{style:{width:44,height:44,background:C.aBg,border:`1px solid ${C.aBrd}`,borderRadius:11,display:'flex',alignItems:'center',justifyContent:'center',marginBottom:12}},
+        R('svg',{width:22,height:22,viewBox:'0 0 24 24',fill:'none',stroke:C.amber,strokeWidth:1.5},R('path',{key:'a',d:'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3'}),R('path',{key:'b',d:'M12 17h.01'}),R('circle',{key:'c',cx:'12',cy:'12',r:'10'}))
+      ),
+      R('div',{style:{fontSize:14,fontWeight:600,marginBottom:4}},'AI Bid Assistant'),
+      R('div',{style:{color:C.mut,fontSize:12,marginBottom:18,textAlign:'center',maxWidth:380}},'14 CSI divisions loaded - commercial & residential - ask anything or pick a quick action.'),
+      R('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7,width:'100%',maxWidth:500}},
+        QA.map(q=>R('button',{key:q.l,onClick:()=>send(q.p),style:{background:C.s2,border:`1px solid ${C.brd}`,borderRadius:7,padding:'9px 11px',cursor:'pointer',textAlign:'left',color:C.txt,fontSize:11},onMouseOver:e=>e.currentTarget.style.borderColor=C.amber,onMouseOut:e=>e.currentTarget.style.borderColor=C.brd},q.l))
+      )
+    ):R('div',{style:{flex:1,overflowY:'auto',padding:16,display:'flex',flexDirection:'column',gap:11}},
+      msgs.map((m,i)=>R('div',{key:i,style:{display:'flex',justifyContent:m.role==='user'?'flex-end':'flex-start'}},
+        R('div',{style:{maxWidth:'82%',padding:'8px 12px',borderRadius:m.role==='user'?'11px 11px 2px 11px':'11px 11px 11px 2px',background:m.role==='user'?C.amber:C.s3,color:m.role==='user'?'#000':C.txt,fontSize:12,lineHeight:1.6,whiteSpace:'pre-wrap',wordBreak:'break-word'}},m.content)
+      )),
+      load&&R('div',{style:{display:'flex'}},R('div',{style:{padding:'8px 12px',borderRadius:'11px 11px 11px 2px',background:C.s3,color:C.mut,fontSize:12}},'Analyzing...')),
+      R('div',{ref:endRef})
+    ),
+    R('div',{style:{borderTop:`1px solid ${C.brd}`,padding:11}},
+      msgs.length>0&&R('div',{style:{display:'flex',gap:5,flexWrap:'wrap',marginBottom:7}},
+        QA.slice(0,3).map(q=>R('button',{key:q.l,onClick:()=>send(q.p),style:{background:'transparent',border:`1px solid ${C.brd}`,borderRadius:4,padding:'2px 7px',cursor:'pointer',color:C.mut,fontSize:10}},q.l))
+      ),
+      R('div',{style:{display:'flex',gap:7}},
+        R('textarea',{value:inp,onChange:e=>setInp(e.target.value),onKeyDown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}},placeholder:'Ask anything about your estimate...',rows:2,style:{...I2(),resize:'none',flex:1,lineHeight:1.5,fontSize:12}}),
+        R(Btn,{ch:load?'...':'Send',amber:true,onClick:()=>send(),dis:load||!inp.trim(),st:{alignSelf:'flex-end',padding:'8px 13px'}})
+      ),
+      R('div',{style:{fontSize:10,color:C.mut,marginTop:3}},'Powered by Claude - Enter to send')
+    )
+  );
+}
+
+function SumPanel({proj,setProj,user,tots}){
+  const {tot,lab,eq,sb,co}=tots;
+  const eQ=r=>(parseFloat(r.qty)||0)*(1+(parseFloat(r.waste)||0)/100);
+  const divMats=DIV_ORDER.map(k=>({k,d:DIVS[k],m:(proj[k]||[]).reduce((s,r)=>s+eQ(r)*r.mat,0)})).filter(x=>x.m>0);
+  const matTot=divMats.reduce((s,x)=>s+x.m,0);
+  const dir=matTot+lab+eq+sb;
+  const oh=dir*proj.overhead/100,sub=dir+oh,pft=sub*proj.profit/100,base=sub+pft,total=base+co;
+  const pass=proj.compliance.filter(r=>r.status==='pass').length,fail=proj.compliance.filter(r=>r.status==='fail').length,pend=proj.compliance.filter(r=>r.status==='pending').length;
+  const SR=({label,val,isSub,bold,color,top})=>R('tr',{style:{borderTop:top?`1px solid ${C.brd}`:'none'}},
+    R('td',{style:{...tdS,paddingLeft:isSub?22:12,color:isSub?C.mut:C.txt,fontWeight:bold?700:400,fontSize:bold?13:11}},label),
+    R('td',{style:{...tdS,textAlign:'right',fontFamily:'monospace',color:color||(bold?C.amber:C.txt),fontWeight:bold?700:400,fontSize:bold?14:11}},fmt$(val))
+  );
+  return R('div',{style:{padding:18}},
+    R('div',{style:{display:'flex',justifyContent:'flex-end',marginBottom:14},className:'np'},
+      R(Btn,{ch:'Print / Export PDF',amber:true,onClick:()=>window.print()})
+    ),
+    R('div',{style:{background:C.surf,border:`1px solid ${C.brd}`,borderRadius:11,padding:16,marginBottom:14}},
+      R('div',{style:{fontSize:10,color:C.amber,letterSpacing:'0.1em',textTransform:'uppercase',marginBottom:4}},'Bid Proposal'),
+      R('div',{style:{fontSize:18,fontWeight:700,marginBottom:9}},proj.name||'Untitled Project'),
+      R('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:9}},
+        [['Client',proj.client],['Estimate No.',proj.number],['Date',proj.date]].map(([k,v])=>R('div',{key:k},
+          R('div',{style:{fontSize:9,color:C.mut,textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:2}},k),
+          R('div',{style:{fontSize:12}},v||'--')
+        ))
+      )
+    ),
+    R('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14,marginBottom:14}},
+      R('div',{style:{background:C.surf,border:`1px solid ${C.brd}`,borderRadius:11,overflow:'hidden'}},
+        R('div',{style:{padding:'8px 12px',borderBottom:`1px solid ${C.brd}`,fontSize:10,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em'}},'Cost Breakdown'),
+        R('table',{style:{width:'100%',borderCollapse:'collapse'}},R('tbody',null,
+          ...divMats.map(x=>R(SR,{key:x.k,label:`Div. ${x.d.num} - ${x.d.name}`,val:x.m,isSub:true})),
+          R(SR,{label:'All Materials',val:matTot,bold:true,top:true}),
+          R(SR,{label:'Direct Labor',val:lab,isSub:true}),
+          R(SR,{label:'Equipment',val:eq,isSub:true}),
+          R(SR,{label:'Subcontractors',val:sb,isSub:true}),
+          R(SR,{label:'Direct Cost Total',val:dir,bold:true,top:true}),
+          R(SR,{label:`Overhead (${proj.overhead}%)`,val:oh,isSub:true}),
+          R(SR,{label:`Profit (${proj.profit}%)`,val:pft,isSub:true}),
+          R(SR,{label:'Base Bid',val:base,bold:true,top:true}),
+          R(SR,{label:'Approved Change Orders',val:co,isSub:true,color:co>=0?C.grn:C.red}),
+          R(SR,{label:'Revised Total',val:total,bold:true,top:true,color:C.grn})
+        ))
+      ),
+      R('div',null,
+        R('div',{style:{background:C.surf,border:`1px solid ${C.brd}`,borderRadius:11,padding:14,marginBottom:12}},
+          R('div',{style:{fontSize:10,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em',marginBottom:10}},'Markup'),
+          R('div',{style:{display:'flex',flexDirection:'column',gap:9}},
+            ['overhead','profit'].map(f=>R('div',{key:f,style:{display:'flex',alignItems:'center',gap:9}},
+              R('span',{style:{color:C.mut,fontSize:12,width:80}},(f==='overhead'?'Overhead':'Profit')+' %'),
+              R('input',{type:'number',min:0,max:100,value:proj[f],onChange:e=>setProj({...proj,[f]:parseFloat(e.target.value)||0}),style:{background:C.s3,border:`1px solid ${C.brd}`,borderRadius:5,color:C.amber,fontSize:13,fontFamily:'monospace',padding:'5px 8px',width:65,outline:'none'}})
+            ))
+          )
+        ),
+        R('div',{style:{background:C.surf,border:`1px solid ${C.brd}`,borderRadius:11,overflow:'hidden'}},
+          R('div',{style:{padding:'8px 12px',borderBottom:`1px solid ${C.brd}`,fontSize:10,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em'}},'Code Compliance'),
+          R('div',{style:{padding:'12px',display:'flex',gap:18}},
+            [['Pass',pass,C.grn],['Fail',fail,C.red],['Pending',pend,C.amber]].map(([l,n,c])=>R('div',{key:l,style:{textAlign:'center'}},
+              R('div',{style:{fontSize:24,fontWeight:700,fontFamily:'monospace',color:c}},n),
+              R('div',{style:{fontSize:10,color:C.mut,textTransform:'uppercase',marginTop:2}},l)
+            ))
+          ),
+          fail>0&&R('div',{style:{padding:'6px 12px',background:'rgba(239,68,68,0.08)',borderTop:'1px solid rgba(239,68,68,0.2)',fontSize:11,color:C.red}},fail+` item${fail>1?'s':''} need attention`)
+        )
+      )
+    ),
+    R('div',{style:{background:C.aBg,border:`1px solid ${C.aBrd}`,borderRadius:11,padding:'16px 22px',display:'flex',justifyContent:'space-between',alignItems:'center'}},
+      R('div',null,
+        R('div',{style:{fontSize:11,color:C.amber,textTransform:'uppercase',letterSpacing:'0.09em',marginBottom:3}},'Revised Total Bid'),
+        R('div',{style:{fontSize:11,color:C.mut}},proj.name||'Untitled')
+      ),
+      R('div',{style:{fontFamily:'monospace',fontSize:30,fontWeight:700,color:C.amber}},fmt$(total))
+    )
+  );
+}
+
+function App(){
+  const [loaded,setLoaded]=useState(false);
+  const [projects,setProjects]=useState([]);
+  const [user]=useState({name:'',company:'',plan:'trial'});
+  const [view,setView]=useState('dash');
+  const [tab,setTab]=useState('d03');
+  const [cur,setCur]=useState(null);
+  const [showNew,setShowNew]=useState(false);
+  const [nf,setNf]=useState({name:'',client:'',address:'',number:''});
+  const svT=useRef(null);
+
+  useEffect(()=>{
+    (async()=>{
+      const ps=await sGet('cc5');
+      if(ps&&ps.length)setProjects(ps);
+      setLoaded(true);
+    })();
+  },[]);
+
+  useEffect(()=>{
+    if(!loaded)return;
+    clearTimeout(svT.current);
+    svT.current=setTimeout(()=>sSet('cc5',projects),900);
+  },[projects,loaded]);
+
+  if(!loaded)return R('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:C.bg,color:C.mut,fontSize:14}},'Loading ConstructCost...');
+
+  const openP=p=>{setCur(p);setView('est');setTab('d03');};
+  const createP=()=>{
+    if(!nf.name)return;
+    const p=mkProj({...nf});
+    setProjects(prev=>[...prev,p]);
+    setNf({name:'',client:'',address:'',number:''});
+    setShowNew(false);
+    openP(p);
+  };
+  const saveE=useCallback(()=>{if(!cur)return;setProjects(prev=>prev.map(p=>p.id===cur.id?cur:p));},[cur]);
+
+  const calcTots=useCallback(()=>{
+    if(!cur)return{tot:0,lab:0,eq:0,sb:0,co:0};
+    const eQ=r=>(parseFloat(r.qty)||0)*(1+(parseFloat(r.waste)||0)/100);
+    const matTot=DIV_ORDER.reduce((s,k)=>(cur[k]||[]).reduce((a,r)=>a+eQ(r)*r.mat,s),0);
+    const lab=cur.labor.reduce((s,r)=>s+(r.workers||0)*(parseFloat(r.hours)||0)*r.rate,0);
+    const eq=cur.equip.reduce((s,r)=>s+(parseFloat(r.qty)||0)*r.rate,0);
+    const sb=cur.subs.reduce((s,r)=>{const ab=r.bids.find(b=>b.id===r.awarded);return s+(ab?ab.amount:0);},0);
+    const co=(cur.changeOrders||[]).filter(r=>r.status==='approved').reduce((s,r)=>s+(parseFloat(r.amount)||0),0);
+    const dir=matTot+lab+eq+sb;
+    return{tot:dir*(1+cur.overhead/100)*(1+cur.profit/100)+co,lab,eq,sb,co};
+  },[cur]);
+
+  const TABS=[
+    ...DIV_ORDER.map(k=>({id:k,label:`${DIVS[k].num} ${DIVS[k].name}`,clr:DIVS[k].clr})),
+    {id:'lab',label:'Labor',clr:C.grn},{id:'eq',label:'Equipment',clr:C.purp},
+    {id:'subs',label:'Subcontractors',clr:C.blue},{id:'co',label:'Change Orders',clr:C.amber},
+    {id:'comp',label:'Compliance',clr:C.red},{id:'notes',label:'Notes',clr:C.mut},
+    {id:'ai',label:'AI Assistant',clr:C.amber},{id:'sum',label:'Summary',clr:C.grn},
+  ];
+
+  const Logo=()=>R('div',{style:{display:'flex',alignItems:'center',gap:8}},
+    R('div',{style:{background:C.amber,width:26,height:26,borderRadius:6,display:'flex',alignItems:'center',justifyContent:'center'}},
+      R('svg',{width:14,height:14,viewBox:'0 0 24 24',fill:'none',stroke:'#000',strokeWidth:2.5},
+        R('path',{key:'h',d:'M2 20h20'}),R('path',{key:'b',d:'M17 20V8l-5-4-5 4v12'}),R('rect',{key:'r',x:'9',y:'14',width:'6',height:'6'})
+      )
+    ),
+    R('div',null,
+      R('div',{style:{fontWeight:700,fontSize:13,color:C.txt}},'ConstructCost'),
+      R('div',{style:{fontSize:9,color:C.amber,letterSpacing:'0.08em',textTransform:'uppercase'}},'14 CSI Divisions')
+    )
+  );
+
+  if(view==='dash')return R('div',{style:{background:C.bg,minHeight:'100vh'}},
+    R('div',{style:{background:C.surf,borderBottom:`1px solid ${C.brd}`,padding:'0 20px',display:'flex',alignItems:'center',justifyContent:'space-between',height:50}},
+      R(Logo),
+      R(Btn,{ch:R('span',null,R(PlusIco),' New Estimate'),amber:true,onClick:()=>setShowNew(true)})
+    ),
+    R('div',{style:{maxWidth:820,margin:'0 auto',padding:'24px 20px'}},
+      projects.length===0&&!showNew&&R('div',{style:{textAlign:'center',padding:'64px 0'}},
+        R('div',{style:{width:56,height:56,background:C.s2,borderRadius:12,display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 16px'}},
+          R('svg',{width:28,height:28,viewBox:'0 0 24 24',fill:'none',stroke:C.amber,strokeWidth:1.5},
+            R('rect',{key:'r',x:'2',y:'3',width:'20',height:'14',rx:'2'}),
+            R('path',{key:'p1',d:'M8 21h8'}),R('path',{key:'p2',d:'M12 17v4'})
+          )
+        ),
+        R('div',{style:{fontSize:16,fontWeight:600,marginBottom:6,color:C.txt}},'No estimates yet'),
+        R('div',{style:{color:C.mut,marginBottom:20,fontSize:13}},'14 CSI divisions ready - Div. 03 through 33'),
+        R(Btn,{ch:R('span',null,R(PlusIco),' Create First Estimate'),amber:true,onClick:()=>setShowNew(true)})
+      ),
+      projects.length>0&&R('div',{style:{fontSize:11,color:C.mut,marginBottom:11}},`${projects.length} estimate${projects.length!==1?'s':''}`),
+      projects.map(p=>{
+        const eQ=r=>(parseFloat(r.qty)||0)*(1+(parseFloat(r.waste)||0)/100);
+        const mats=DIV_ORDER.reduce((s,k)=>(p[k]||[]).reduce((a,r)=>a+eQ(r)*r.mat,s),0);
+        const lab=p.labor.reduce((s,r)=>s+(r.workers||0)*(parseFloat(r.hours)||0)*r.rate,0);
+        const eq=p.equip.reduce((s,r)=>s+(parseFloat(r.qty)||0)*r.rate,0);
+        const sb=p.subs.reduce((s,r)=>{const ab=r.bids.find(b=>b.id===r.awarded);return s+(ab?ab.amount:0);},0);
+        const co=(p.changeOrders||[]).filter(r=>r.status==='approved').reduce((s,r)=>s+(parseFloat(r.amount)||0),0);
+        const tot=(mats+lab+eq+sb)*(1+p.overhead/100)*(1+p.profit/100)+co;
+        const fail=p.compliance.filter(r=>r.status==='fail').length;
+        const activeDivs=DIV_ORDER.filter(k=>(p[k]||[]).some(r=>parseFloat(r.qty)>0));
+        return R('div',{key:p.id,style:{display:'flex',marginBottom:8}},
+          R('div',{onClick:()=>openP(p),style:{flex:1,background:C.surf,border:`1px solid ${C.brd}`,borderRadius:'10px 0 0 10px',padding:'12px 16px',display:'flex',justifyContent:'space-between',alignItems:'center',cursor:'pointer',transition:'border-color .2s,transform .15s'},
+            onMouseOver:e=>{e.currentTarget.style.borderColor=C.amber;e.currentTarget.style.transform='translateY(-1px)';},
+            onMouseOut:e=>{e.currentTarget.style.borderColor=C.brd;e.currentTarget.style.transform='none';}},
+            R('div',null,
+              R('div',{style:{fontWeight:600,fontSize:14,marginBottom:2,color:C.txt}},p.name||'Untitled'),
+              R('div',{style:{color:C.mut,fontSize:11,display:'flex',gap:7,alignItems:'center',flexWrap:'wrap'}},
+                p.client||'No client',' - ',p.date,
+                fail>0&&R('span',{style:{color:C.red,fontSize:9,background:'rgba(239,68,68,0.1)',borderRadius:3,padding:'1px 4px'}},`${fail} compliance`),
+                R('div',{style:{display:'flex',gap:3}},activeDivs.map(k=>R('span',{key:k,style:{background:DIVS[k].clr,width:5,height:5,borderRadius:'50%',display:'inline-block'}})))
+              )
+            ),
+            R('div',{style:{display:'flex',alignItems:'center',gap:11}},
+              R('div',{style:{textAlign:'right'}},
+                R('div',{style:{fontFamily:'monospace',fontSize:15,fontWeight:700,color:C.amber}},fmt$(tot)),
+                R('div',{style:{fontSize:9,color:C.mut,textTransform:'uppercase',letterSpacing:'0.05em'}},'Total Bid')
+              ),
+              R('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'none',stroke:C.mut,strokeWidth:2},R('path',{d:'M9 18l6-6-6-6'}))
+            )
+          ),
+          R('button',{onClick:e=>{e.stopPropagation();if(confirm('Delete this estimate?'))setProjects(prev=>prev.filter(x=>x.id!==p.id));},
+            style:{background:C.surf,border:`1px solid ${C.brd}`,borderLeft:'none',borderRadius:'0 10px 10px 0',padding:'0 12px',cursor:'pointer',color:C.mut,display:'flex',alignItems:'center',fontSize:16,transition:'color .15s'},
+            onMouseOver:e=>e.currentTarget.style.color=C.red,onMouseOut:e=>e.currentTarget.style.color=C.mut},'\u00D7')
+        );
+      }),
+      showNew&&R('div',{style:{background:C.surf,border:`1px solid ${C.brd}`,borderRadius:10,padding:20,marginTop:projects.length>0?11:0}},
+        R('div',{style:{fontWeight:600,fontSize:13,marginBottom:14,color:C.txt}},'New Estimate'),
+        R('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:14}},
+          [['Project Name *','name','text','e.g. Main St. Office Build-out'],
+           ['Client / Owner','client','text','ABC Development LLC'],
+           ['Project Address','address','text','123 Main St, Atlanta, GA'],
+           ['Estimate Number','number','text','EST-2025-001']
+          ].map(([l,f,t,ph])=>R('div',{key:f},
+            R('div',{style:{fontSize:9,color:C.mut,marginBottom:4,textTransform:'uppercase',letterSpacing:'0.06em'}},l),
+            R('input',{type:t,placeholder:ph,value:nf[f],onChange:e=>setNf({...nf,[f]:e.target.value}),style:{...I2()}})
+          ))
+        ),
+        R('div',{style:{display:'flex',gap:8}},
+          R(Btn,{ch:'Create Estimate',amber:true,onClick:createP,dis:!nf.name}),
+          R(Btn,{ch:'Cancel',onClick:()=>setShowNew(false)})
+        )
+      )
+    )
+  );
+
+  if(!cur)return null;
+  const tots=calcTots();
+  const tabInfo=TABS.find(t=>t.id===tab)||TABS[0];
+
+  const Wrap=({ch,lbl,sub})=>R('div',null,
+    R('div',{style:{padding:'10px 20px 7px',borderBottom:`1px solid ${C.brd}`,borderLeft:`3px solid ${tabInfo.clr}`},className:'np'},
+      R('div',{style:{fontWeight:600,fontSize:13,color:C.txt}},lbl),
+      sub&&R('div',{style:{color:C.mut,fontSize:11,marginTop:1}},sub)
+    ),
+    R('div',{style:{margin:'11px 16px',background:C.surf,border:`1px solid ${C.brd}`,borderRadius:10,overflow:'hidden'}},ch)
+  );
+
+  const divSubtitles={
+    d03:'CSI 03 10-03 90 - Forming, Rebar, Cast-in-Place, Finishing, Curing',
+    d04:'CSI 04 05-04 90 - Mortar, Grout, CMU, Brick, Stone, Reinforcing',
+    d05:'CSI 05 12-05 73 - Structural Steel, Joists, Deck, Cold-Formed, Stairs, Railing',
+    d06:'CSI 06 10-06 41 - Framing, Engineered Lumber, Sheathing, Millwork, Casework',
+    d07:'CSI 07 13-07 92 - Waterproofing, Insulation, Air Barriers, Roofing, Flashing, Sealants',
+    d08:'CSI 08 11-08 80 - HM Frames, Wood Doors, Coiling Doors, Storefront, Windows, Hardware',
+    d09:'CSI 09 21-09 96 - Drywall, Metal Framing, Tile, Ceilings, Flooring, Carpet, Paint, Epoxy',
+    d21:'CSI 21 05-21 13 - Pipe, Sprinkler Heads, Valves, Hangers - narrow scope, no hydraulic calcs',
+    d22:'CSI 22 05-22 42 - Copper & PVC Pipe, PEX, Water Heaters, Fixtures, Floor Drains',
+    d23:'CSI 23 07-23 82 - Ductwork, Insulation, Equipment, Controls, Split Systems, RTUs',
+    d26:'CSI 26 05-26 56 - Wire, Conduit, Panels, Breakers, Devices, Lighting - NEC 2023',
+    d31:'CSI 31 10-31 63 - Clearing, Excavation, Grading, Fill, Compaction, Erosion Control',
+    d32:'CSI 32 01-32 93 - Asphalt, Site Concrete, Curb & Gutter, Markings, Fence, Landscaping',
+    d33:'CSI 33 05-33 49 - Water Mains, Sanitary & Storm Sewer, Fire Hydrants, Manholes',
+  };
+
+  return R('div',{style:{background:C.bg,minHeight:'100vh',color:C.txt}},
+    R('div',{style:{background:C.surf,borderBottom:`1px solid ${C.brd}`,padding:'0 18px',display:'flex',alignItems:'center',justifyContent:'space-between',height:46},className:'np'},
+      R('div',{style:{display:'flex',alignItems:'center'}},
+        R('button',{onClick:()=>{saveE();setView('dash');},style:{background:'none',border:'none',color:C.mut,cursor:'pointer',display:'flex',alignItems:'center',gap:4,padding:'11px 10px 11px 0',fontSize:11}},
+          R('svg',{width:12,height:12,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2},R('path',{d:'M19 12H5M12 19l-7-7 7-7'})),
+          ' All Estimates'
+        ),
+        R('span',{style:{color:C.brd}},' - '),
+        R('span',{style:{padding:'0 9px',fontWeight:600,fontSize:12,color:C.txt}},cur.name||'Untitled')
+      ),
+      R('div',{style:{display:'flex',gap:7,alignItems:'center'}},
+        R('span',{style:{fontFamily:'monospace',fontSize:13,color:C.amber,fontWeight:700}},fmt$(tots.tot)),
+        R(Btn,{ch:'Save',sm:true,onClick:saveE})
+      )
+    ),
+    R('div',{style:{background:C.s2,borderBottom:`1px solid ${C.brd}`,padding:'5px 18px',display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'},className:'np'},
+      [['name','Project'],['client','Client'],['number','No.']].map(([f,l])=>R('div',{key:f,style:{display:'flex',alignItems:'center',gap:5}},
+        R('span',{style:{fontSize:9,color:C.mut,textTransform:'uppercase',letterSpacing:'0.07em',whiteSpace:'nowrap'}},l),
+        R('input',{value:cur[f],onChange:e=>setCur({...cur,[f]:e.target.value}),
+          style:{background:'transparent',border:'none',borderBottom:`1px dashed ${C.brd}`,color:C.txt,fontSize:11,outline:'none',paddingBottom:1,minWidth:75},
+          placeholder:`${l.toLowerCase()}...`})
+      ))
+    ),
+    R('div',{style:{background:C.surf,borderBottom:`1px solid ${C.brd}`,display:'flex',overflowX:'auto'},className:'np'},
+      TABS.map(t=>R('button',{key:t.id,onClick:()=>setTab(t.id),
+        style:{background:'none',border:'none',cursor:'pointer',padding:'9px 10px',fontSize:11,
+          color:tab===t.id?t.clr:C.mut,
+          borderBottom:`2px solid ${tab===t.id?t.clr:'transparent'}`,
+          marginBottom:-1,fontWeight:tab===t.id?600:400,whiteSpace:'nowrap',transition:'color .15s',flexShrink:0}},
+        t.label
+      ))
+    ),
+    DIV_ORDER.includes(tab)&&R(Wrap,{lbl:`Division ${DIVS[tab].num} - ${DIVS[tab].name}`,sub:divSubtitles[tab]||'',ch:R(TkTable,{rows:cur[tab]||[],setRows:r=>setCur({...cur,[tab]:r}),dk:tab})}),
+    tab==='lab'&&R(Wrap,{lbl:'Labor Estimation',sub:'All-in rates incl. wages, fringes & benefits',ch:R(LabTable,{rows:cur.labor,setRows:r=>setCur({...cur,labor:r}),proj:cur})}),
+    tab==='eq'&&R(Wrap,{lbl:'Equipment & Tools',sub:'Rental, owned & specialty equipment',ch:R(EqTable,{rows:cur.equip,setRows:r=>setCur({...cur,equip:r})})}),
+    tab==='subs'&&R(Wrap,{lbl:'Subcontractor Bid Tracking',sub:'Multi-bid comparison per trade - award the winner',ch:R(SubPanel,{rows:cur.subs,setRows:r=>setCur({...cur,subs:r})})}),
+    tab==='co'&&R(Wrap,{lbl:'Change Orders',sub:'Approved COs roll into revised total',ch:R(COPanel,{rows:cur.changeOrders||[],setRows:r=>setCur({...cur,changeOrders:r})})}),
+    tab==='comp'&&R(Wrap,{lbl:'Code Compliance',sub:'ACI - TMS - IBC - NFPA - NEC - IPC - AISC - ASHRAE - EPA',ch:R(CompPanel,{rows:cur.compliance,setRows:r=>setCur({...cur,compliance:r})})}),
+    tab==='notes'&&R(Wrap,{lbl:'Project Notes',sub:'Scope inclusions, exclusions, assumptions, special conditions',
+      ch:R('div',{style:{padding:12}},R('textarea',{value:cur.notes||'',onChange:e=>setCur({...cur,notes:e.target.value}),placeholder:'Enter project notes...',rows:12,style:{...I2(),resize:'vertical',lineHeight:1.6,fontSize:12}}))}),
+    tab==='ai'&&R(Wrap,{lbl:'AI Bid Assistant - Powered by Claude',sub:'14 divisions loaded - commercial & residential - write proposals, review scope, flag missing items',ch:R(AIPanel,{proj:cur,tots})}),
+    tab==='sum'&&R(SumPanel,{proj:cur,setProj:p=>setCur(p),user,tots})
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(R(App));
+</script></body></html>
